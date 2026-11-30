@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using SmartKRWallData.Design;
 using SmartKRWallData.Validation;
 
@@ -146,7 +147,7 @@ namespace SmartKRWallData.Data
             if (node == null)
                 errors.Add($"{name}: узел не задан (null). Если узла нет — NodeData.None.");
             else
-                errors.AddRange(PalkaRules.Node(end, node.VertArmTortsa, node.GorPka, node.Type, VertArmTortsa.Diameter, GorArm.Diameter));
+                errors.AddRange(PalkaRules.Node(end, node.VertArmTortsa, node.GorPka, node.Type, VertArmTortsa.DiameterStart, GorArm.Diameter));
         }
 
         private static void Check<T>(List<string> errors, string name, T block, Func<T, List<string>> blockErrors) where T : class
@@ -214,6 +215,11 @@ namespace SmartKRWallData.Data
             /// </summary>
             public required int Step { get; init; }
 
+            /// <summary>
+            /// ВертАрм нет: диаметр 0.
+            /// </summary>
+            public bool IsNone => Diameter == 0;
+
             internal List<string> Errors() => PalkaRules.VertArm(Diameter, Row2Diameter, Step);
         }
 
@@ -238,7 +244,7 @@ namespace SmartKRWallData.Data
             {
                 Diameter = diameter;
                 Row2Diameter = row2Diameter;
-                TortsaDiameter = tortsaDiameter;
+                TortsaDiameterStart = tortsaDiameter;
             }
 
             /// <summary>
@@ -270,9 +276,19 @@ namespace SmartKRWallData.Data
             /// <summary>
             /// ВертАрмТорца_Доп_Диаметр, мм.
             /// </summary>
-            public required int TortsaDiameter { get; init; }
+            public required int TortsaDiameterStart { get; init; }
 
-            internal List<string> Errors() => PalkaRules.VertArmDop(Diameter, Row2Diameter, TortsaDiameter);
+            /// <summary>
+            /// ВертАрмТорца_Доп_Диаметр, мм.
+            /// </summary>
+            public required int TortsaDiameterEnd { get; init; }
+
+            /// <summary>
+            /// Доп. армирования нет.
+            /// </summary>
+            public bool IsNone => Diameter == 0 && Row2Diameter == 0;
+
+            internal List<string> Errors() => PalkaRules.VertArmDop(Diameter, Row2Diameter, TortsaDiameterStart);
         }
 
         /// <summary>
@@ -300,7 +316,7 @@ namespace SmartKRWallData.Data
             [SetsRequiredMembers]
             public VertArmTortsaData(int diameter, int step, int offset, int countInRow, int countPerEdge)
             {
-                Diameter = diameter;
+                DiameterStart = diameter;
                 Step = step;
                 Offset = offset;
                 CountInRow = countInRow;
@@ -332,7 +348,12 @@ namespace SmartKRWallData.Data
             /// <summary>
             /// ВертАрмТорца_Диаметр, мм.
             /// </summary>
-            public required int Diameter { get; init; }
+            public required int DiameterStart { get; init; }
+
+            /// <summary>
+            /// ВертАрмТорца_Диаметр, мм.
+            /// </summary>
+            public required int DiameterEnd { get; init; }
 
             /// <summary>
             /// ВертАрмТорца_Шаг, мм.
@@ -360,7 +381,12 @@ namespace SmartKRWallData.Data
             /// </remarks>
             public required int CountPerEdge { get; init; }
 
-            internal List<string> Errors() => PalkaRules.VertArmTortsa(Diameter, Step, Offset, CountInRow, CountPerEdge);
+            /// <summary>
+            /// Армирования торца нет: оба диаметра 0.
+            /// </summary>
+            public bool IsNone => DiameterStart == 0;
+
+            internal List<string> Errors() => PalkaRules.VertArmTortsa(DiameterStart, Step, Offset, CountInRow, CountPerEdge);
         }
 
         /// <summary>
@@ -396,7 +422,7 @@ namespace SmartKRWallData.Data
             {
                 Diameter = diameter;
                 Step = step;
-                Offset = offset;
+                OffsetBottom = offset;
                 OffsetFromEdge = offsetFromEdge;
                 InTopDrop = inTopDrop;
                 BottomZone = bottomZone;
@@ -437,9 +463,14 @@ namespace SmartKRWallData.Data
             public required int Step { get; init; }
 
             /// <summary>
-            /// ГорАрм_Отступ — снизу и сверху, мм.
+            /// ГорАрм_Отступ — снизу, мм.
             /// </summary>
-            public required int Offset { get; init; }
+            public required int OffsetBottom { get; init; }
+
+            /// <summary>
+            /// ГорАрм_Отступ — сверху, мм.
+            /// </summary>
+            public required int OffsetUp { get; init; }
 
             /// <summary>
             /// ГорАрм_ОтступОтТорца, мм.
@@ -470,9 +501,14 @@ namespace SmartKRWallData.Data
             /// </summary>
             public required ZoneData TopZone { get; init; }
 
+            /// <summary>
+            /// ГорАрм нет: диаметр 0.
+            /// </summary>
+            public bool IsNone => Diameter == 0;
+
             internal List<string> Errors()
             {
-                var errors = PalkaRules.GorArm(Diameter, Step, Offset, OffsetFromEdge);
+                var errors = PalkaRules.GorArm(Diameter, Step, OffsetBottom, OffsetFromEdge);
 
                 if (BottomZone == null)
                     errors.Add("BottomZone: не задана (null). Если зоны нет — ZoneData.None.");
@@ -519,6 +555,11 @@ namespace SmartKRWallData.Data
                 /// Шаг в зоне, мм.
                 /// </summary>
                 public required int Step { get; init; }
+
+                /// <summary>
+                /// Зоны нет: длина 0.
+                /// </summary>
+                public bool IsNone => Length == 0;
             }
         }
 
@@ -528,26 +569,23 @@ namespace SmartKRWallData.Data
         /// </summary>
         public sealed class GorPkaData
         {
-            public bool isNone = false;
-
             public GorPkaData() { }
 
             /// <summary>
             /// ГорПка нет. У пилона — всегда.
             /// </summary>
-            public static GorPkaData None()
-            {
-                var gkp = new GorPkaData();
-                gkp.isNone = true;
-
-                return gkp;
-            }
+            public static GorPkaData None => new GorPkaData { IsNone = true };
 
             // TODO ГорПка_Диаметр: пока не задаётся, в палку пишется диаметр ГорАрм.
             ///// <summary>
             ///// ГорПка_Диаметр, мм.
             ///// </summary>
             //public required int Diameter { get; init; }
+
+            /// <summary>
+            /// ГорПка нет. Задаётся в <see cref="None"/>.
+            /// </summary>
+            public bool IsNone { get; init; }
 
             internal List<string> Errors() => new List<string>();
         }
@@ -609,9 +647,9 @@ namespace SmartKRWallData.Data
             public required string Type { get; init; }
 
             /// <summary>
-            /// Узел есть.
+            /// Узла нет: ни ВертАрмТорца, ни ГорПка.
             /// </summary>
-            public bool Exists => VertArmTortsa || GorPka;
+            public bool IsNone => !VertArmTortsa && !GorPka;
         }
 
         /// <summary>
@@ -652,6 +690,11 @@ namespace SmartKRWallData.Data
             /// </summary>
             public required int Step { get; init; }
 
+            /// <summary>
+            /// ВертПка нет: диаметр 0.
+            /// </summary>
+            public bool IsNone => Diameter == 0;
+
             internal List<string> Errors() => PalkaRules.VertPka(Diameter, Step);
         }
 
@@ -680,6 +723,11 @@ namespace SmartKRWallData.Data
             /// По умолчанию 8
             /// </remarks>
             public required int Diameter { get; init; }
+
+            /// <summary>
+            /// Шпилек нет: диаметр 0.
+            /// </summary>
+            public bool IsNone => Diameter == 0;
 
             internal List<string> Errors() => PalkaRules.Diameter("Шпилька_Диаметр", Diameter);
         }

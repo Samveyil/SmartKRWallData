@@ -106,9 +106,9 @@ namespace SmartKRWallData.Design
 
             VertArmDop.Row1Diameter = r.VertArmDop.Diameter;
             VertArmDop.Row2Diameter = r.VertArmDop.Row2Diameter;
-            VertArmDop.EdgeDiameter = r.VertArmDop.TortsaDiameter;
+            VertArmDop.EdgeDiameter = r.VertArmDop.TortsaDiameterStart;
 
-            VertArmTortsa.Diameter = r.VertArmTortsa.Diameter;
+            VertArmTortsa.Diameter = r.VertArmTortsa.DiameterStart;
             VertArmTortsa.Step = r.VertArmTortsa.Step;
             VertArmTortsa.Offset = r.VertArmTortsa.Offset;
             VertArmTortsa.CountInRow = r.VertArmTortsa.CountInRow;
@@ -116,7 +116,7 @@ namespace SmartKRWallData.Design
 
             GorArm.Diameter = r.GorArm.Diameter;
             GorArm.Step = r.GorArm.Step;
-            GorArm.Offset = r.GorArm.Offset;
+            GorArm.Offset = r.GorArm.OffsetBottom;
             GorArm.OffsetFromEdge = r.GorArm.OffsetFromEdge;
             GorArm.InTopDrop = r.GorArm.InTopDrop;
             GorArm.BottomZone.Length = r.GorArm.BottomZone.Length;
