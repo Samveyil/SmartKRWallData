@@ -1,6 +1,7 @@
 ﻿using SmartKRWallData.Validation;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Linq;
 
 namespace SmartKRWallData.Data
 {
@@ -15,7 +16,7 @@ namespace SmartKRWallData.Data
         Wall,
 
         /// <summary>
-        /// Проём.
+        /// Проём (участок нижней стены находится под проемом).
         /// </summary>
         Opening,
 
@@ -79,6 +80,9 @@ namespace SmartKRWallData.Data
     {
         public BaseGeometryData() { }
 
+        /// <summary>
+        /// Без перепада и двухуровневое армирование.
+        /// </summary>
         /// <param name="elementType">
         /// Тип элемента.
         /// </param>
@@ -261,7 +265,7 @@ namespace SmartKRWallData.Data
         /// </param>
         [SetsRequiredMembers]
         public UpGeometryData(GeometryElementType elementType, int thickness,
-            int? bottomElevation = null, int? topElevation = null, int? concreteClass = null)
+            int bottomElevation, int topElevation, int? concreteClass = null)
             : base(elementType, thickness, concreteClass)
         {
             BottomElevation = bottomElevation;
@@ -271,17 +275,17 @@ namespace SmartKRWallData.Data
         /// <summary>
         /// Верхней стены нет.
         /// </summary>
-        public static UpGeometryData None => new UpGeometryData(GeometryElementType.Wall, 0);
+        public static UpGeometryData None => new UpGeometryData(GeometryElementType.Wall, 0, 0, 0);
 
         /// <summary>
         /// Отметка низа, мм.
         /// </summary>
-        public int? BottomElevation { get; init; }
+        public required int BottomElevation { get; init; }
 
         /// <summary>
         /// Отметка верха, мм.
         /// </summary>
-        public int? TopElevation { get; init; }
+        public required int TopElevation { get; init; }
 
         internal bool Exists => Thickness != 0;
 
@@ -302,6 +306,9 @@ namespace SmartKRWallData.Data
     /// </summary>
     public sealed class WallGeometryData
     {
+        /// <param name="regionNumber">
+        /// Номер участка стены
+        /// </param>
         /// <param name="bot">
         /// Нижняя стена. Нет — <see cref="BotGeometryData.None"/>.
         /// </param>
@@ -311,14 +318,14 @@ namespace SmartKRWallData.Data
         /// <param name="up">
         /// Верхняя стена. Нет — <see cref="UpGeometryData.None"/>.
         /// </param>
-        public WallGeometryData(BotGeometryData bot, BaseGeometryData baseWall, UpGeometryData up)
+        public WallGeometryData(int regionNumber, BotGeometryData bot, BaseGeometryData baseWall, UpGeometryData up)
         {
             Bot = bot;
             Base = baseWall;
             Up = up;
 
             // Все стены присвоены — проверяем, что заполнено корректно.
-            Validate();
+            Validate(regionNumber);
         }
 
         /// <summary>
@@ -340,7 +347,7 @@ namespace SmartKRWallData.Data
         /// Проверяет все стены и их взаимное положение.
         /// Ошибки — <see cref="VertArmDesignException"/> со списком.
         /// </summary>
-        private void Validate()
+        private void Validate(int RegionNumber)
         {
             var errors = new List<string>();
 
@@ -367,6 +374,9 @@ namespace SmartKRWallData.Data
                 if (Up != null && Up.Exists && Up.BottomElevation < Base.TopElevation)
                     errors.Add($"Верхняя стена: отметка низа ({Up.BottomElevation}) ниже отметки верха основной стены ({Base.TopElevation}).");
             }
+
+            if (errors.Count > 0)
+                errors.Add($"Уч. стены : {RegionNumber} \n");
 
             PalkaRules.ThrowIfAny(errors);
         }
