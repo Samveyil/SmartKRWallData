@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using Autodesk.Revit.DB;
@@ -195,6 +196,22 @@ namespace SmartKRWallData.Storage
             }
 
             var value = field.Property.GetValue(obj);
+
+            // Строка в числовой параметр (например, номер секции в семействе — число):
+            // переводим без единиц, пустую пропускаем.
+            if (value is string str && parameter.StorageType != StorageType.String)
+            {
+                if (string.IsNullOrWhiteSpace(str))
+                    return;
+
+                if (!double.TryParse(str.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed))
+                {
+                    context.Warnings.Add($"Параметр палки «{name}» числовой, значение «{str}» не число.");
+                    return;
+                }
+
+                value = parameter.StorageType == StorageType.Integer ? (object)(int)Math.Round(parsed) : parsed;
+            }
 
             switch (parameter.StorageType)
             {
