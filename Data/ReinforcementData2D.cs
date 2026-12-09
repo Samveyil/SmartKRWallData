@@ -2,6 +2,8 @@
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Runtime.CompilerServices;
+using System.Runtime.Serialization;
+using SmartKRWallData.Common;
 using SmartKRWallData.Design;
 using SmartKRWallData.Validation;
 
@@ -12,6 +14,7 @@ namespace SmartKRWallData.Data
     /// <c>XxxData.None</c>. Неверные значения — <see cref="VertArmDesignException"/>.
     /// Флаги «.Вкл» вычисляются: диаметр (длина зоны) > 0 — элемент есть.
     /// </summary>
+    [DataContract]
     public sealed class ReinforcementData2D
     {
         /// <param name="vertArm">
@@ -72,7 +75,7 @@ namespace SmartKRWallData.Data
         /// <remarks>
         /// None для перемычек над проемами, где верт. арм. из хомутов или двух П-к
         /// </remarks>
-        public VertArmData VertArm { get; }
+        public VertArmData VertArm { get; private set; }
 
         /// <summary>
         /// Дополнительное вертикальное армирование.
@@ -80,48 +83,95 @@ namespace SmartKRWallData.Data
         /// <remarks>
         /// Когда верхняя стена тоньше нижней, и не подходит Z-ый стержень
         /// </remarks>
-        public VertArmDopData VertArmDop { get; }
+        public VertArmDopData VertArmDop { get; private set; }
 
         /// <summary>
         /// Армирование торца.
         /// </summary>
-        public VertArmTortsaData VertArmTortsa { get; }
+        public VertArmTortsaData VertArmTortsa { get; private set; }
 
         /// <summary>
         /// Горизонтальное армирование.
         /// </summary>
-        public GorArmData GorArm { get; }
+        public GorArmData GorArm { get; private set; }
 
         /// <summary>
         /// Горизонтальный П-стержень; пока пустой.
         /// </summary>
-        public GorPkaData GorPka { get; }
+        public GorPkaData GorPka { get; private set; }
 
         /// <summary>
         /// Вертикальный П-стержень / хомут.
         /// </summary>
-        public VertPkaData VertPka { get; }
+        public VertPkaData VertPka { get; private set; }
 
         /// <summary>
         /// Шпильки.
         /// </summary>
-        public ShpilkaData Shpilka { get; }
+        public ShpilkaData Shpilka { get; private set; }
 
         /// <summary>
         /// Узел в начале линии палки.
         /// </summary>
-        public NodeData StartNode { get; }
+        [PalkaEnd("Начало")]
+        public NodeData StartNode { get; private set; }
 
         /// <summary>
         /// Узел в конце линии палки.
         /// </summary>
-        public NodeData EndNode { get; }
+        [PalkaEnd("Конец")]
+        public NodeData EndNode { get; private set; }
+
+        /// <summary>
+        /// ГорПка_Диаметр: пока равен диаметру ГорАрм, если ГорПка есть хотя бы в одном узле.
+        /// </summary>
+        [PalkaParam("ГорПка_Диаметр", WallOnly = true)]
+        internal int GorPkaDiameter => StartNode?.GorPka == true || EndNode?.GorPka == true ? GorArm?.Diameter ?? 0 : 0;
+
+        // ---------- ES ----------
+        // Блок без армирования в JSON не пишется (нет ключа); при чтении отсутствующий блок — None.
+        // Пока в JSON только ВертАрм и ВертАрм_Доп; остальные блоки будут добавлены.
+
+        [DataMember(Name = "vertArm", Order = 0, EmitDefaultValue = false)]
+        private VertArmData VertArmJson
+        {
+            get => VertArm == null || VertArm.IsNone ? null : VertArm;
+            set => VertArm = value ?? VertArmData.None;
+        }
+
+        [DataMember(Name = "vertArmDop", Order = 1, EmitDefaultValue = false)]
+        private VertArmDopData VertArmDopJson
+        {
+            // Доп. армирование торца может быть и без рядов — тогда блок тоже пишется.
+            get => VertArmDop == null || (VertArmDop.IsNone && VertArmDop.TortsaDiameterStart == 0 && VertArmDop.TortsaDiameterEnd == 0)
+                ? null : VertArmDop;
+            set => VertArmDop = value ?? VertArmDopData.None;
+        }
+
+        [OnDeserialized]
+        private void OnDeserialized(StreamingContext _)
+        {
+            VertArm ??= VertArmData.None;
+            VertArmDop ??= VertArmDopData.None;
+            VertArmTortsa ??= VertArmTortsaData.None;
+            GorArm ??= GorArmData.None;
+            GorPka ??= GorPkaData.None;
+            VertPka ??= VertPkaData.None;
+            Shpilka ??= ShpilkaData.None;
+            StartNode ??= NodeData.None;
+            EndNode ??= NodeData.None;
+        }
 
         /// <summary>
         /// Проверяет все блоки: не null и значения корректны. Ошибки — <see cref="VertArmDesignException"/>
         /// со списком по всем блокам.
         /// </summary>
-        private void Validate()
+        private void Validate() => PalkaRules.ThrowIfAny(Errors());
+
+        /// <summary>
+        /// Ошибки всех блоков списком, без исключения (для чтения из палки).
+        /// </summary>
+        internal List<string> Errors()
         {
             var errors = new List<string>();
             Check(errors, nameof(VertArm), VertArm, b => b.Errors());
@@ -139,7 +189,7 @@ namespace SmartKRWallData.Data
                 CheckNode(errors, nameof(EndNode), PalkaRules.EndEnd, EndNode);
             }
 
-            PalkaRules.ThrowIfAny(errors);
+            return errors;
         }
 
         private void CheckNode(List<string> errors, string name, string end, NodeData node)
@@ -161,7 +211,9 @@ namespace SmartKRWallData.Data
         /// <summary>
         /// Вертикальное армирование (ВертАрм).
         /// Row2Diameter = 0 — симметричное.
+        /// Диаметры и шаг — параметры палки, остальное — ES.
         /// </summary>
+        [DataContract]
         public sealed class VertArmData
         {
             public VertArmData() { }
@@ -200,32 +252,172 @@ namespace SmartKRWallData.Data
             /// </summary>
             public static VertArmData None => new VertArmData(0, 0, 0);
 
+            // ---------- Параметры палки ----------
+
             /// <summary>
             /// ВертАрм_Диаметр, мм.
             /// </summary>
+            [PalkaParam("ВертАрм_Диаметр")]
             public required int Diameter { get; init; }
 
             /// <summary>
             /// ВертАрм_2ряд_Диаметр, мм. 0 — симметричное армирование.
             /// </summary>
+            [PalkaParam("ВертАрм_2ряд_Диаметр")]
             public required int Row2Diameter { get; init; }
 
             /// <summary>
             /// ВертАрм_Шаг, мм.
             /// </summary>
+            [PalkaParam("ВертАрм_Шаг")]
             public required int Step { get; init; }
+
+            /// <summary>
+            /// ВертАрм.Вкл: вычисляется, диаметр > 0.
+            /// </summary>
+            [PalkaParam("ВертАрм.Вкл")]
+            internal bool Enabled => !IsNone;
+
+            // ---------- ES ----------
+
+            ///// <summary>
+            ///// Кратность стержней. Стержни умеют увеличивать длину, чтобы стали кратными принятым длинам.
+            ///// </summary>
+            //[DataMember(Name = "lengthMultiple", Order = 0)]
+            //public bool LengthMultiple { get; init; } = false;
+
+            /// <summary>
+            /// Отступ от грани снизу, мм. Используется над проемом.
+            /// </summary>
+            [DataMember(Name = "offsetFromBottom", Order = 1)]
+            public int OffsetFromBottom { get; init; } = 0;
+
+            /// <summary>
+            /// Настройки 1 ряда.
+            /// Обязательны, если ВертАрм есть; без ВертАрм — не задаются.
+            /// </summary>
+            [DataMember(Name = "row1", Order = 2, EmitDefaultValue = false)]
+            public RowData Row1 { get; init; }
+
+            /// <summary>
+            /// Настройки 2 ряда.
+            /// Обязательны при несимметричном армировании; при симметричном — не задаются.
+            /// </summary>
+            [DataMember(Name = "row2", Order = 3, EmitDefaultValue = false)]
+            public RowData Row2 { get; init; }
 
             /// <summary>
             /// ВертАрм нет: диаметр 0.
             /// </summary>
             public bool IsNone => Diameter == 0;
 
-            internal List<string> Errors() => PalkaRules.VertArm(Diameter, Row2Diameter, Step);
+            /// <summary>
+            /// Симметричное армирование: 2 ряд не задан (ВертАрм_2ряд_Диаметр = 0).
+            /// </summary>
+            public bool Symmetrical => Row2Diameter == 0;
+
+            internal List<string> Errors()
+            {
+                var errors = PalkaRules.VertArm(Diameter, Row2Diameter, Step);
+
+                if (IsNone)
+                {
+                    errors.AddRange(PalkaRules.RowNotExpected("VertArm.Row1", Row1 != null, "ВертАрм нет (ВертАрм_Диаметр = 0)"));
+                    errors.AddRange(PalkaRules.RowNotExpected("VertArm.Row2", Row2 != null, "ВертАрм нет (ВертАрм_Диаметр = 0)"));
+                    return errors;
+                }
+
+                errors.AddRange(PalkaRules.NotNegative("VertArm.OffsetFromBottom", OffsetFromBottom));
+
+                if (Row1 == null)
+                    errors.Add($"VertArm.Row1: не задан, а ВертАрм есть (ВертАрм_Диаметр = {Diameter}).");
+                else
+                    errors.AddRange(Row1.Errors("VertArm.Row1"));
+
+                if (Symmetrical)
+                    errors.AddRange(PalkaRules.RowNotExpected("VertArm.Row2", Row2 != null, "армирование симметричное (ВертАрм_2ряд_Диаметр = 0)"));
+                else if (Row2 == null)
+                    errors.Add($"VertArm.Row2: не задан, а армирование несимметричное (ВертАрм_2ряд_Диаметр = {Row2Diameter}).");
+                else
+                    errors.AddRange(Row2.Errors("VertArm.Row2"));
+
+                return errors;
+            }
+
+            /// <summary>
+            /// Ряд ВертАрм. Хранится в ES.
+            /// </summary>
+            [DataContract]
+            public sealed class RowData
+            {
+                /// <summary>
+                /// Форма: «1», «101_Г», «206_Г».
+                /// </summary>
+                [DataMember(Name = "form", Order = 0)]
+                public string Form { get; init; } = DesignValues.Form1;
+
+                /// <summary>
+                /// Формировать выпуск. Для формы «101_Г» выпуск невозможен.
+                /// </summary>
+                [DataMember(Name = "starterBars", Order = 1)]
+                public bool StarterBars { get; init; }
+
+                private int _starterLength;
+                private int _offsetFromTopOfSlab;
+                private string _anchorSide = DesignValues.AnchorLeft;
+
+                /// <summary>
+                /// Длина выпуска, мм. Учитывается только при StarterBars = true.
+                /// </summary>
+                public int StarterLength { get => _starterLength; init => _starterLength = value; }
+
+                /// <summary>
+                /// Отступ от верха плиты, мм. Учитывается только при StarterBars = false.
+                /// </summary>
+                public int OffsetFromTopOfSlab { get => _offsetFromTopOfSlab; init => _offsetFromTopOfSlab = value; }
+
+                /// <summary>
+                /// Сторона анкеровки: «Влево», «Вправо». Учитывается только для формы «101_Г».
+                /// </summary>
+                public string AnchorSide { get => _anchorSide; init => _anchorSide = value; }
+
+                // В JSON пишется только то, что учитывается: длина выпуска — при выпуске,
+                // отступ от плиты — без выпуска, сторона анкеровки — для 101_Г.
+
+                [DataMember(Name = "starterLength", Order = 2, EmitDefaultValue = false)]
+                private int? StarterLengthJson
+                {
+                    get => StarterBars ? _starterLength : (int?)null;
+                    set => _starterLength = value ?? 0;
+                }
+
+                [DataMember(Name = "offsetFromTopOfSlab", Order = 3, EmitDefaultValue = false)]
+                private int? OffsetFromTopOfSlabJson
+                {
+                    get => StarterBars ? (int?)null : _offsetFromTopOfSlab;
+                    set => _offsetFromTopOfSlab = value ?? 0;
+                }
+
+                [DataMember(Name = "anchorSide", Order = 4, EmitDefaultValue = false)]
+                private string AnchorSideJson
+                {
+                    get => Form == DesignValues.Form101G ? _anchorSide : null;
+                    set => _anchorSide = value ?? DesignValues.AnchorLeft;
+                }
+
+                [OnDeserializing]
+                private void OnDeserializing(StreamingContext _) => _anchorSide = DesignValues.AnchorLeft;
+
+                internal List<string> Errors(string name) =>
+                    PalkaRules.VertArmRow(name, Form, AnchorSide, StarterBars, StarterLength, OffsetFromTopOfSlab);
+            }
         }
 
         /// <summary>
         /// Дополнительное вертикальное армирование (ВертАрм_Доп).
+        /// Диаметры — параметры палки (кроме TortsaDiameterEnd), остальное — ES.
         /// </summary>
+        [DataContract]
         public sealed class VertArmDopData
         {
             public VertArmDopData() { }
@@ -248,7 +440,7 @@ namespace SmartKRWallData.Data
             }
 
             /// <summary>
-            /// Симметричное армирование: 2 ряд равен 1 ряду
+            /// Симметричное армирование: 2 ряд равен 1 ряду, Symmetrical = true.
             /// </summary>
             /// <param name="diameter">
             /// ВертАрм_Доп_Диаметр и ВертАрм_Доп_2ряд_Диаметр, мм.
@@ -256,39 +448,135 @@ namespace SmartKRWallData.Data
             /// <param name="tortsaDiameter">
             /// ВертАрмТорца_Доп_Диаметр, мм. 0 — нет.
             /// </param>
-            public static VertArmDopData Symmetric(int diameter, int tortsaDiameter = 0) => new VertArmDopData(diameter, diameter, tortsaDiameter);
+            public static VertArmDopData Symmetric(int diameter, int tortsaDiameter = 0) =>
+                new VertArmDopData(diameter, diameter, tortsaDiameter) { Symmetrical = true };
 
             /// <summary>
             /// Доп. армирования нет.
             /// </summary>
             public static VertArmDopData None => new VertArmDopData(0, 0, 0);
 
+            // ---------- Параметры палки ----------
+
             /// <summary>
             /// ВертАрм_Доп_Диаметр, мм.
             /// </summary>
+            [PalkaParam("ВертАрм_Доп_Диаметр")]
             public required int Diameter { get; init; }
 
             /// <summary>
             /// ВертАрм_Доп_2ряд_Диаметр, мм.
             /// </summary>
+            [PalkaParam("ВертАрм_Доп_2ряд_Диаметр")]
             public required int Row2Diameter { get; init; }
 
             /// <summary>
             /// ВертАрмТорца_Доп_Диаметр, мм.
             /// </summary>
+            [PalkaParam("ВертАрмТорца_Доп_Диаметр")]
             public required int TortsaDiameterStart { get; init; }
 
+            // ---------- ES ----------
+
             /// <summary>
-            /// ВертАрмТорца_Доп_Диаметр, мм.
+            /// ВертАрмТорца_Доп_Диаметр в конце, мм. Пока только хранится в ES.
             /// </summary>
+            [DataMember(Name = "tortsaDiameterEnd", Order = 0)]
             public required int TortsaDiameterEnd { get; init; }
+
+            ///// <summary>
+            ///// Кратность стержней.
+            ///// </summary>
+            //[DataMember(Name = "lengthMultiple", Order = 1)]
+            //public bool LengthMultiple { get; init; }
+
+            /// <summary>
+            /// Симметричное доп. армирование: задаётся 1 рядом, 2 ряд — 0 или такой же, как 1.
+            /// </summary>
+            [DataMember(Name = "symmetrical", Order = 2)]
+            public bool Symmetrical { get; init; }
+
+            /// <summary>
+            /// Анкеровка, мм. В основную стену.
+            /// </summary>
+            [DataMember(Name = "anchorage", Order = 3)]
+            public int Anchorage { get; init; }
+
+            /// <summary>
+            /// Настройки 1 ряда.
+            /// Обязательны, если ВертАрм_Доп_Диаметр > 0; иначе не задаются.
+            /// </summary>
+            [DataMember(Name = "row1", Order = 4, EmitDefaultValue = false)]
+            public RowData Row1 { get; init; }
+
+            /// <summary>
+            /// Настройки 2 ряда.
+            /// Обязательны, если ВертАрм_Доп_2ряд_Диаметр > 0; иначе не задаются.
+            /// </summary>
+            [DataMember(Name = "row2", Order = 5, EmitDefaultValue = false)]
+            public RowData Row2 { get; init; }
+
+            // ---------- Вычисляемые ----------
 
             /// <summary>
             /// Доп. армирования нет.
             /// </summary>
             public bool IsNone => Diameter == 0 && Row2Diameter == 0;
 
-            internal List<string> Errors() => PalkaRules.VertArmDop(Diameter, Row2Diameter, TortsaDiameterStart);
+            internal List<string> Errors()
+            {
+                var errors = PalkaRules.VertArmDop(Diameter, Row2Diameter, TortsaDiameterStart);
+
+                CheckRow(errors, "VertArmDop.Row1", Row1, "ВертАрм_Доп_Диаметр", Diameter);
+                CheckRow(errors, "VertArmDop.Row2", Row2, "ВертАрм_Доп_2ряд_Диаметр", Row2Diameter);
+                if (!IsNone)
+                    errors.AddRange(PalkaRules.NotNegative("VertArmDop.Anchorage", Anchorage));
+
+                // Сравнение рядов — только когда оба нужных ряда заданы (иначе ошибка уже есть выше).
+                if (Row2Diameter <= 0 || (Row1 != null && Row2 != null))
+                    errors.AddRange(PalkaRules.DopSymmetry("VertArmDop", Symmetrical, Diameter, Row2Diameter,
+                        Row1?.Form, Row2?.Form, Row1?.StarterLength ?? 0, Row2?.StarterLength ?? 0));
+                return errors;
+            }
+
+            /// <summary>
+            /// Ряд обязателен при диаметре > 0 и не задаётся при диаметре 0.
+            /// </summary>
+            private static void CheckRow(List<string> errors, string name, RowData row, string diameterName, int diameter)
+            {
+                if (diameter > 0)
+                {
+                    if (row == null)
+                        errors.Add($"{name}: не задан, а ряд есть ({diameterName} = {diameter}).");
+                    else
+                        errors.AddRange(row.Errors(name));
+                }
+                else
+                {
+                    errors.AddRange(PalkaRules.RowNotExpected(name, row != null, $"ряда нет ({diameterName} = 0)"));
+                }
+            }
+
+            /// <summary>
+            /// Ряд доп. армирования. Хранится в ES.
+            /// </summary>
+            [DataContract]
+            public sealed class RowData
+            {
+                /// <summary>
+                /// Форма: «1», «206_Г».
+                /// </summary>
+                [DataMember(Name = "form", Order = 0)]
+                public string Form { get; init; } = DesignValues.Form1;
+
+                /// <summary>
+                /// Длина выпуска, мм.
+                /// </summary>
+                [DataMember(Name = "starterLength", Order = 1)]
+                public int StarterLength { get; init; }
+
+                internal List<string> Errors(string name) => PalkaRules.DopRow(name, Form, StarterLength);
+            }
         }
 
         /// <summary>
@@ -348,6 +636,7 @@ namespace SmartKRWallData.Data
             /// <summary>
             /// ВертАрмТорца_Диаметр, мм.
             /// </summary>
+            [PalkaParam("ВертАрмТорца_Диаметр")]
             public required int DiameterStart { get; init; }
 
             /// <summary>
@@ -358,11 +647,13 @@ namespace SmartKRWallData.Data
             /// <summary>
             /// ВертАрмТорца_Шаг, мм.
             /// </summary>
+            [PalkaParam("ВертАрмТорца_Шаг")]
             public required int Step { get; init; }
 
             /// <summary>
             /// ВертАрмТорца_Отступ от Торца до центра арматуры, мм.
             /// </summary>
+            [PalkaParam("ВертАрмТорца_Отступ")]
             public required int Offset { get; init; }
 
             /// <summary>
@@ -371,6 +662,7 @@ namespace SmartKRWallData.Data
             /// <remarks>
             /// Вдоль толщины (поперек стены) от 2 до 3-ех(при необходимости усиления)
             /// </remarks>
+            [PalkaParam("ВертАрмТорца_КоличВРяду")]
             public required int CountInRow { get; init; }
 
             /// <summary>
@@ -379,6 +671,7 @@ namespace SmartKRWallData.Data
             /// <remarks>
             /// Суммарное количество стержней в торце
             /// </remarks>
+            [PalkaParam("ВертАрмТорца_КоличНаТорец")]
             public required int CountPerEdge { get; init; }
 
             /// <summary>
@@ -455,16 +748,19 @@ namespace SmartKRWallData.Data
             /// <summary>
             /// ГорАрм_Диаметр, мм.
             /// </summary>
+            [PalkaParam("ГорАрм_Диаметр")]
             public required int Diameter { get; init; }
 
             /// <summary>
             /// ГорАрм_Шаг, мм.
             /// </summary>
+            [PalkaParam("ГорАрм_Шаг")]
             public required int Step { get; init; }
 
             /// <summary>
             /// ГорАрм_Отступ — снизу, мм.
             /// </summary>
+            [PalkaParam("ГорАрм_Отступ")]
             public required int OffsetBottom { get; init; }
 
             /// <summary>
@@ -478,6 +774,7 @@ namespace SmartKRWallData.Data
             /// <remarks>
             /// Принимаем всегда 30мм
             /// </remarks>
+            [PalkaParam("ГорАрм_ОтступОтТорца")]
             public required int OffsetFromEdge { get; init; }
 
             /// <summary>
@@ -486,6 +783,7 @@ namespace SmartKRWallData.Data
             /// <remarks>
             /// Уведомление о необходимсоти проверки, когда сверху есть перепад, а так всегда = false
             /// </remarks>
+            [PalkaParam("ГорАрм_ПерепадСверху.Вкл")]
             public required bool InTopDrop { get; init; }
 
             /// <summary>
@@ -494,17 +792,25 @@ namespace SmartKRWallData.Data
             /// <remarks>
             /// Превуалирует над основным армирование (если не создано как None, то основное армирование начинается после нее)
             /// </remarks>
+            [ZoneParams("ГорАрм_ДопШагСнизу", "OLP_ГорАрм_Нижняя зона учащения")]
             public required ZoneData BottomZone { get; init; }
 
             /// <summary>
             /// Верхняя зона учащения.
             /// </summary>
+            [ZoneParams("ГорАрм_ДопШагСверху", "OLP_ГорАрм_Верхняя зона учащения")]
             public required ZoneData TopZone { get; init; }
 
             /// <summary>
             /// ГорАрм нет: диаметр 0.
             /// </summary>
             public bool IsNone => Diameter == 0;
+
+            /// <summary>
+            /// ГорАрм.Вкл: вычисляется, диаметр > 0.
+            /// </summary>
+            [PalkaParam("ГорАрм.Вкл")]
+            internal bool Enabled => !IsNone;
 
             internal List<string> Errors()
             {
@@ -549,17 +855,25 @@ namespace SmartKRWallData.Data
                 /// <summary>
                 /// Длина зоны (по высоте), мм.
                 /// </summary>
+                [PalkaParam("{length}")]
                 public required int Length { get; init; }
 
                 /// <summary>
                 /// Шаг в зоне, мм.
                 /// </summary>
+                [PalkaParam("{step}")]
                 public required int Step { get; init; }
 
                 /// <summary>
                 /// Зоны нет: длина 0.
                 /// </summary>
                 public bool IsNone => Length == 0;
+
+                /// <summary>
+                /// ГорАрм_ДопШагСнизу/Сверху.Вкл: вычисляется, длина > 0.
+                /// </summary>
+                [PalkaParam("{step}.Вкл")]
+                internal bool Enabled => !IsNone;
             }
         }
 
@@ -631,6 +945,7 @@ namespace SmartKRWallData.Data
             /// <summary>
             /// ВертАрмТорца_Начало/Конец.Вкл.
             /// </summary>
+            [PalkaParam("ВертАрмТорца_{end}.Вкл")]
             public required bool VertArmTortsa { get; init; }
 
             /// <summary>
@@ -639,6 +954,7 @@ namespace SmartKRWallData.Data
             ///<remarks>
             /// Для рядовых зон - отключаем
             ///</remarks>
+            [PalkaParam("ГорПка_{end}.Вкл", WallOnly = true)]
             public required bool GorPka { get; init; }
 
             /// <summary>
@@ -683,6 +999,7 @@ namespace SmartKRWallData.Data
             /// <summary>
             /// ВертПка_Диаметр, мм.
             /// </summary>
+            [PalkaParam("ВертПка_Диаметр")]
             public required int Diameter { get; init; }
 
             /// <summary>
@@ -694,6 +1011,12 @@ namespace SmartKRWallData.Data
             /// ВертПка нет: диаметр 0.
             /// </summary>
             public bool IsNone => Diameter == 0;
+
+            /// <summary>
+            /// ВертПка.Вкл: вычисляется, диаметр > 0.
+            /// </summary>
+            [PalkaParam("ВертПка.Вкл")]
+            internal bool Enabled => !IsNone;
 
             internal List<string> Errors() => PalkaRules.VertPka(Diameter, Step);
         }
@@ -722,12 +1045,19 @@ namespace SmartKRWallData.Data
             /// <remarks>
             /// По умолчанию 8
             /// </remarks>
+            [PalkaParam("Шпилька_Диаметр")]
             public required int Diameter { get; init; }
 
             /// <summary>
             /// Шпилек нет: диаметр 0.
             /// </summary>
             public bool IsNone => Diameter == 0;
+
+            /// <summary>
+            /// Шпилька.Вкл: вычисляется, диаметр > 0.
+            /// </summary>
+            [PalkaParam("Шпилька.Вкл")]
+            internal bool Enabled => !IsNone;
 
             internal List<string> Errors() => PalkaRules.Diameter("Шпилька_Диаметр", Diameter);
         }

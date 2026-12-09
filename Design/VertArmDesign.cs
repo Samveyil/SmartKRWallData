@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Runtime.Serialization;
+using SmartKRWallData.Common;
 using System.Collections.Generic;
 using SmartKRWallData.Data;
 using SmartKRWallData.Validation;
@@ -103,10 +104,20 @@ namespace SmartKRWallData.Design
             VertArm.Diameter = r.VertArm.Diameter;
             VertArm.Row2Diameter = r.VertArm.Row2Diameter;
             VertArm.Step = r.VertArm.Step;
+            // ES-поля — пока Design жив, копируем из Data.
+            //VertArm.LengthMultiple = r.VertArm.LengthMultiple;   // в Data закомментировано
+            VertArm.OffsetFromBottom = r.VertArm.OffsetFromBottom;
+            Apply(VertArm.Row1, r.VertArm.Row1);
+            Apply(VertArm.Row2, r.VertArm.Row2);
 
             VertArmDop.Row1Diameter = r.VertArmDop.Diameter;
             VertArmDop.Row2Diameter = r.VertArmDop.Row2Diameter;
             VertArmDop.EdgeDiameter = r.VertArmDop.TortsaDiameterStart;
+            //VertArmDop.LengthMultiple = r.VertArmDop.LengthMultiple;   // в Data закомментировано
+            VertArmDop.Symmetrical = r.VertArmDop.Symmetrical;
+            VertArmDop.Anchorage = r.VertArmDop.Anchorage;
+            Apply(VertArmDop.Row1, r.VertArmDop.Row1);
+            Apply(VertArmDop.Row2, r.VertArmDop.Row2);
 
             VertArmTortsa.Diameter = r.VertArmTortsa.DiameterStart;
             VertArmTortsa.Step = r.VertArmTortsa.Step;
@@ -135,6 +146,27 @@ namespace SmartKRWallData.Design
             Shpilka.Diameter = r.Shpilka.Diameter;
         }
 
+        private static void Apply(VertArmRow row, ReinforcementData2D.VertArmData.RowData r)
+        {
+            if (r == null)
+                return;
+
+            row.Form = r.Form;
+            row.StarterBars = r.StarterBars;
+            row.StarterLength = r.StarterLength;
+            row.OffsetFromTopOfSlab = r.OffsetFromTopOfSlab;
+            row.AnchorSide = r.AnchorSide;
+        }
+
+        private static void Apply(DopRow row, ReinforcementData2D.VertArmDopData.RowData r)
+        {
+            if (r == null)
+                return;
+
+            row.Form = r.Form;
+            row.StarterLength = r.StarterLength;
+        }
+
         private static void Apply(NodeSection node, ReinforcementData2D.NodeData n)
         {
             node.VertArmTortsa = n.VertArmTortsa;
@@ -151,6 +183,10 @@ namespace SmartKRWallData.Design
             Wall.TopDrop = w.Base.TopDrop;
             Wall.BaseHeight2 = w.Base.BaseHeight2;
             Wall.TopDrop2 = w.Base.TopDrop2;
+
+            // Пока Design жив: точки теперь задаются в геометрии.
+            Points.Section = w.Base.SectionPoint;
+            Points.Node = w.Base.NodePoint;
         }
 
         private void Apply(DrawingInfoData d)
@@ -288,23 +324,5 @@ namespace SmartKRWallData.Design
         /// <summary>На узле (горизонтальный разрез): правый угол торца стены. Необязательна.</summary>
         [DataMember(Name = "node", Order = 1)]
         public PointXyz Node { get; set; }
-    }
-
-    /// <summary>Точка во внутренних единицах Revit, координаты модели — как XYZ из API: new XYZ(X, Y, Z).</summary>
-    [DataContract]
-    public class PointXyz
-    {
-        public PointXyz() { }
-
-        public PointXyz(double x, double y, double z)
-        {
-            X = x;
-            Y = y;
-            Z = z;
-        }
-
-        [DataMember(Name = "x", Order = 0)] public double X { get; set; }
-        [DataMember(Name = "y", Order = 1)] public double Y { get; set; }
-        [DataMember(Name = "z", Order = 2)] public double Z { get; set; }
     }
 }

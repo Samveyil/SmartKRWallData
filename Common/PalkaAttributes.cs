@@ -1,6 +1,6 @@
 ﻿using System;
 
-namespace SmartKRWallData.Design
+namespace SmartKRWallData.Common
 {
     // ---------------- Атрибуты хранения ----------------
 
@@ -20,11 +20,11 @@ namespace SmartKRWallData.Design
         /// <summary>GUID общего параметра. Если задан, параметр ищется сначала по GUID, затем по имени.</summary>
         public string Guid { get; set; }
 
-        /// <summary>Параметр есть только у стены: для пилона (<see cref="VertArmDesign.IsPilon"/>) не пишется и не читается.</summary>
+        /// <summary>Параметр есть только у стены: для пилона не пишется и не читается.</summary>
         public bool WallOnly { get; set; }
     }
 
-    /// <summary>К какому концу линии палки («Начало»/«Конец») относится вложенный <see cref="NodeSection"/>.</summary>
+    /// <summary>К какому концу линии палки («Начало»/«Конец») относится вложенный узел: подставляется в {end}.</summary>
     [AttributeUsage(AttributeTargets.Property)]
     public sealed class PalkaEndAttribute : Attribute
     {
@@ -33,7 +33,7 @@ namespace SmartKRWallData.Design
         public string End { get; }
     }
 
-    /// <summary>Имена параметров палки для вложенной <see cref="DenseZone"/>.</summary>
+    /// <summary>Имена параметров палки для вложенной зоны учащения: подставляются в {step} и {length}.</summary>
     [AttributeUsage(AttributeTargets.Property)]
     public sealed class ZoneParamsAttribute : Attribute
     {

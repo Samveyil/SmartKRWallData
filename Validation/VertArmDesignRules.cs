@@ -95,24 +95,9 @@ namespace SmartKRWallData.Validation
                 VertArmRow(errors, "vertArm.row2", v.Row2);
         }
 
-        private static void VertArmRow(List<string> errors, string name, VertArmRow row)
-        {
-            OneOf(errors, name + ".form", row.Form, DesignValues.VertForms);
-            OneOf(errors, name + ".anchorSide", row.AnchorSide, DesignValues.AnchorSides);
-
-            // Мягкая проверка выпуска: при выпуске нужна длина, без выпуска — отступ от верха плиты.
-            if (row.StarterBars)
-            {
-                if (row.Form == DesignValues.Form101G)
-                    errors.Add($"{name}.starterBars: для формы 101_Г выпуск невозможен.");
-                else if (row.StarterLength <= 0)
-                    errors.Add($"{name}.starterLength: при выпуске должна быть больше 0 (сейчас {row.StarterLength}).");
-            }
-            else
-            {
-                NotNegative(errors, name + ".offsetFromTopOfSlab", row.OffsetFromTopOfSlab);
-            }
-        }
+        private static void VertArmRow(List<string> errors, string name, VertArmRow row) =>
+            errors.AddRange(PalkaRules.VertArmRow(name, row.Form, row.AnchorSide, row.StarterBars, row.StarterLength,
+                row.OffsetFromTopOfSlab));
 
         private static void ValidateVertArmDop(List<string> errors, VertArmDopSection dop)
         {
@@ -125,33 +110,12 @@ namespace SmartKRWallData.Validation
             if (dop.Enabled)
                 NotNegative(errors, "vertArmDop.anchorage", dop.Anchorage);
 
-            // Симметричное доп. армирование задаётся 1 рядом. 2 ряд можно не заполнять (диаметр 0),
-            // а если заполнен — он должен совпадать с 1 рядом по диаметру, форме и выпуску.
-            if (!dop.Symmetrical)
-                return;
-
-            if (!dop.Row1Enabled)
-                errors.Add($"vertArmDop.symmetrical = true: ВертАрм_Доп_Диаметр должен быть больше 0 (сейчас {dop.Row1Diameter}).");
-
-            if (!dop.Row2Enabled)
-                return;
-
-            if (dop.Row2Diameter != dop.Row1Diameter)
-                errors.Add($"vertArmDop.symmetrical = true: ВертАрм_Доп_2ряд_Диаметр должен быть 0 или равен ВертАрм_Доп_Диаметр " +
-                           $"(сейчас {dop.Row1Diameter} и {dop.Row2Diameter}).");
-            if (dop.Row1.Form != dop.Row2.Form)
-                errors.Add($"vertArmDop.symmetrical = true: формы рядов должны совпадать " +
-                           $"(row1.form «{dop.Row1.Form}», row2.form «{dop.Row2.Form}»).");
-            if (dop.Row1.StarterLength != dop.Row2.StarterLength)
-                errors.Add($"vertArmDop.symmetrical = true: длины выпуска рядов должны совпадать " +
-                           $"(row1.starterLength {dop.Row1.StarterLength}, row2.starterLength {dop.Row2.StarterLength}).");
+            errors.AddRange(PalkaRules.DopSymmetry("vertArmDop", dop.Symmetrical, dop.Row1Diameter, dop.Row2Diameter,
+                dop.Row1.Form, dop.Row2.Form, dop.Row1.StarterLength, dop.Row2.StarterLength));
         }
 
-        private static void DopRow(List<string> errors, string name, DopRow row)
-        {
-            OneOf(errors, name + ".form", row.Form, DesignValues.VertForms);
-            LengthStarter(errors, name, row.Form, row.StarterLength);
-        }
+        private static void DopRow(List<string> errors, string name, DopRow row) =>
+            errors.AddRange(PalkaRules.DopRow(name, row.Form, row.StarterLength));
 
         private static void ValidateVertArmTortsa(List<string> errors, VertArmTortsaSection t)
         {
@@ -217,13 +181,8 @@ namespace SmartKRWallData.Validation
         // ---------------- Общие проверки ----------------
 
         /// <summary>Выпуск ВертАрм_Доп / ВертАрмТорца: задаётся только длиной (0 — нет), для 101_Г — 0.</summary>
-        private static void LengthStarter(List<string> errors, string name, string form, int starterLength)
-        {
-            if (starterLength < 0)
-                errors.Add($"{name}.starterLength: не может быть отрицательной (сейчас {starterLength}).");
-            else if (form == DesignValues.Form101G && starterLength != 0)
-                errors.Add($"{name}.starterLength: для формы 101_Г должна быть 0 (сейчас {starterLength}).");
-        }
+        private static void LengthStarter(List<string> errors, string name, string form, int starterLength) =>
+            errors.AddRange(PalkaRules.LengthStarter(name, form, starterLength));
 
         private static void Positive(List<string> errors, string name, int value)
         {
