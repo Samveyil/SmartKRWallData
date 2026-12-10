@@ -236,15 +236,21 @@ namespace SmartKRWallData.Data
         public required int TopDrop2 { get; init; }
 
         /// <summary>
+        /// Толщина плиты сверху, мм. Хранится в ES.
+        /// </summary>
+        [DataMember(Name = "floorThickness", Order = 2)]
+        public required int FloorThickness { get; init; }
+
+        /// <summary>
         /// Точка на разрезе: правый нижний угол стены. Хранится в ES.
         /// </summary>
-        [DataMember(Name = "sectionPoint", Order = 2)]
+        [DataMember(Name = "sectionPoint", Order = 3)]
         public required PointXyz SectionPoint { get; init; }
 
         /// <summary>
         /// Точка на узле: правый угол торца стены. Можно не задавать. Хранится в ES.
         /// </summary>
-        [DataMember(Name = "nodePoint", Order = 3, EmitDefaultValue = false)]
+        [DataMember(Name = "nodePoint", Order = 4, EmitDefaultValue = false)]
         public PointXyz NodePoint { get; init; }
 
         internal override List<string> Errors(string name)
