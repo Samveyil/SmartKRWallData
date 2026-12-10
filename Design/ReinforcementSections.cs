@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Runtime.Serialization;
+using SmartKRWallData.Common;
 
 namespace SmartKRWallData.Design
 {

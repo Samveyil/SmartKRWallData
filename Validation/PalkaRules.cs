@@ -130,6 +130,112 @@ namespace SmartKRWallData.Validation
             return errors;
         }
 
+        // ---------------- Поля ES: ряды, выпуски, симметрия ----------------
+
+        /// <summary>
+        /// Ряд ВертАрм: форма, сторона анкеровки (только для 101_Г), выпуск.
+        /// При выпуске нужна длина (для 101_Г выпуск невозможен), без выпуска — отступ от верха плиты.
+        /// </summary>
+        public static List<string> VertArmRow(string name, string form, string anchorSide, bool starterBars,
+            int starterLength, int offsetFromTopOfSlab)
+        {
+            var errors = new List<string>();
+            OneOf(errors, name + ".Form", form, DesignValues.VertForms);
+            // Сторона анкеровки учитывается только у Г-стержня 101_Г.
+            if (form == DesignValues.Form101G)
+                OneOf(errors, name + ".AnchorSide", anchorSide, DesignValues.AnchorSides);
+
+            if (starterBars)
+            {
+                if (form == DesignValues.Form101G)
+                    errors.Add($"{name}.StarterBars: для формы 101_Г выпуск невозможен.");
+                else if (starterLength <= 0)
+                    errors.Add($"{name}.StarterLength: при выпуске должна быть больше 0 (сейчас {starterLength}).");
+            }
+            else
+            {
+                NotNegative(errors, name + ".OffsetFromTopOfSlab", offsetFromTopOfSlab);
+            }
+
+            return errors;
+        }
+
+        /// <summary>
+        /// Ряд ВертАрм_Доп: форма и выпуск (задаётся только длиной; для 101_Г — 0).
+        /// </summary>
+        public static List<string> DopRow(string name, string form, int starterLength)
+        {
+            var errors = new List<string>();
+            OneOf(errors, name + ".Form", form, DesignValues.VertForms);
+            errors.AddRange(LengthStarter(name, form, starterLength));
+            return errors;
+        }
+
+        /// <summary>
+        /// Симметричное доп. армирование задаётся 1 рядом. 2 ряд можно не заполнять (диаметр 0),
+        /// а если заполнен — он должен совпадать с 1 рядом по диаметру, форме и выпуску.
+        /// </summary>
+        public static List<string> DopSymmetry(string name, bool symmetrical, int row1Diameter, int row2Diameter,
+            string row1Form, string row2Form, int row1StarterLength, int row2StarterLength)
+        {
+            var errors = new List<string>();
+            if (!symmetrical)
+                return errors;
+
+            if (row1Diameter <= 0)
+                errors.Add($"{name}.Symmetrical = true: ВертАрм_Доп_Диаметр должен быть больше 0 (сейчас {row1Diameter}).");
+
+            if (row2Diameter <= 0)
+                return errors;
+
+            if (row2Diameter != row1Diameter)
+                errors.Add($"{name}.Symmetrical = true: ВертАрм_Доп_2ряд_Диаметр должен быть 0 или равен ВертАрм_Доп_Диаметр " +
+                           $"(сейчас {row1Diameter} и {row2Diameter}).");
+            if (row1Form != row2Form)
+                errors.Add($"{name}.Symmetrical = true: формы рядов должны совпадать (1 ряд «{row1Form}», 2 ряд «{row2Form}»).");
+            if (row1StarterLength != row2StarterLength)
+                errors.Add($"{name}.Symmetrical = true: длины выпуска рядов должны совпадать " +
+                           $"(1 ряд {row1StarterLength}, 2 ряд {row2StarterLength}).");
+            return errors;
+        }
+
+        /// <summary>
+        /// Выпуск ВертАрм_Доп / ВертАрмТорца: задаётся только длиной (0 — нет), для 101_Г — 0.
+        /// </summary>
+        public static List<string> LengthStarter(string name, string form, int starterLength)
+        {
+            var errors = new List<string>();
+            if (starterLength < 0)
+                errors.Add($"{name}.StarterLength: не может быть отрицательной (сейчас {starterLength}).");
+            else if (form == DesignValues.Form101G && starterLength != 0)
+                errors.Add($"{name}.StarterLength: для формы 101_Г должна быть 0 (сейчас {starterLength}).");
+            return errors;
+        }
+
+        /// <summary>
+        /// Ряд задан там, где его быть не должно (например, ВертАрм нет).
+        /// </summary>
+        public static List<string> RowNotExpected(string name, bool isSet, string reason)
+        {
+            var errors = new List<string>();
+            if (isSet)
+                errors.Add($"{name}: задан, а {reason}.");
+            return errors;
+        }
+
+        public static List<string> NotNegative(string name, int value)
+        {
+            var errors = new List<string>();
+            NotNegative(errors, name, value);
+            return errors;
+        }
+
+        private static void OneOf(List<string> errors, string name, string value, IReadOnlyList<string> allowed)
+        {
+            if (!allowed.Contains(value))
+                errors.Add($"{name}: «{value}» — допустимо: {string.Join(", ", allowed)}.");
+        }
+
         private static void NotNegative(List<string> errors, string name, int value)
         {
             if (value < 0)

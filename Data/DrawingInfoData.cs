@@ -1,4 +1,6 @@
-﻿namespace SmartKRWallData.Data
+﻿using SmartKRWallData.Common;
+
+namespace SmartKRWallData.Data
 {
     /// <summary>
     /// Оформление: идентификация палки и комплект.
@@ -32,26 +34,31 @@
         /// <summary>
         /// ADSK_Комплект чертежей.
         /// </summary>
-        public string DrawingSet { get; }
+        [PalkaParam("ADSK_Комплект чертежей", Guid = "e1b06433-f527-403c-8986-af9a01e6be7f")]
+        public string DrawingSet { get; private set; }
 
         /// <summary>
         /// OLP_Этаж.
         /// </summary>
-        public double Floor { get; }
+        [PalkaParam("OLP_Этаж", Guid = "f59036bb-fa3d-40a8-bcf6-f6bbc54f26b6")]
+        public double Floor { get; private set; }
 
         /// <summary>
         /// ADSK_Марка изделия.
         /// </summary>
-        public string Mark { get; }
+        [PalkaParam("ADSK_Марка изделия", Guid = "92ae0425-031b-40a9-8904-023f7389963b")]
+        public string Mark { get; private set; }
 
         /// <summary>
         /// OLP_Номер секции.
         /// </summary>
-        public string Section { get; }
+        [PalkaParam("OLP_Номер секции")]
+        public string Section { get; private set; }
 
         /// <summary>
         /// ADSK_Номер здания.
         /// </summary>
-        public string Building { get; }
+        [PalkaParam("ADSK_Номер здания")]
+        public string Building { get; private set; }
     }
 }
