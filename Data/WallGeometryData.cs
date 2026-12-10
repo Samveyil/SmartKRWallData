@@ -132,6 +132,9 @@ namespace SmartKRWallData.Data
         /// <param name="thickness">
         /// OLP_Толщина стены, мм.
         /// </param>
+        /// <param name="floorThickness">
+        /// Толщина плиты сверху, мм.
+        /// </param>
         /// <param name="bottomElevation">
         /// OLP_Отметка низа, мм.
         /// </param>
@@ -157,10 +160,11 @@ namespace SmartKRWallData.Data
         /// Класс бетона, например 25 — B25. Можно не задавать.
         /// </param>
         [SetsRequiredMembers]
-        public BaseGeometryData(GeometryElementType elementType, int thickness, int bottomElevation, int topElevation,
+        public BaseGeometryData(GeometryElementType elementType, int thickness, int floorThickness, int bottomElevation, int topElevation,
             int topDrop, int baseHeight2, int topDrop2, PointXyz sectionPoint, PointXyz nodePoint = null, int? concreteClass = null)
             : base(elementType, thickness, concreteClass)
         {
+            FloorThickness = floorThickness;
             BottomElevation = bottomElevation;
             TopElevation = topElevation;
             TopDrop = topDrop;
@@ -179,6 +183,9 @@ namespace SmartKRWallData.Data
         /// <param name="thickness">
         /// OLP_Толщина стены, мм.
         /// </param>
+        /// <param name="floorThickness">
+        /// Толщина плиты сверху, мм.
+        /// </param>
         /// <param name="bottomElevation">
         /// OLP_Отметка низа, мм.
         /// </param>
@@ -195,9 +202,9 @@ namespace SmartKRWallData.Data
         /// Класс бетона, например 25 — B25. Можно не задавать.
         /// </param>
         [SetsRequiredMembers]
-        public BaseGeometryData(GeometryElementType elementType, int thickness, int bottomElevation, int topElevation,
+        public BaseGeometryData(GeometryElementType elementType, int thickness, int floorThickness, int bottomElevation, int topElevation,
             PointXyz sectionPoint, PointXyz nodePoint = null, int? concreteClass = null)
-            : this(elementType, thickness, bottomElevation, topElevation, 0, 0, 0, sectionPoint, nodePoint, concreteClass) { }
+            : this(elementType, thickness, floorThickness, bottomElevation, topElevation, 0, 0, 0, sectionPoint, nodePoint, concreteClass) { }
 
         /// <summary>
         /// OLP_Толщина стены, мм.
